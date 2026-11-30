@@ -9,8 +9,9 @@ package storage;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.google.gson.Gson;
-import commun.HttpUtil;
-import commun.Remote;
+import common.HttpUtil;
+import common.PathUtil;
+import common.Remote;
 import jsonhelper.BooleanReturn;
 import jsonhelper.CopyRequest;
 import jsonhelper.DataReturn;
@@ -27,6 +28,8 @@ import java.io.RandomAccessFile;
 import java.net.http.HttpResponse;
 import java.util.Base64;
 
+import static common.HttpUtil.post;
+
 public class StorageHandlers {
     private static final int CHUNK = 1 << 20; // copy by blocks of 1 MB
     private static final Gson GSON = new Gson();
@@ -38,37 +41,12 @@ public class StorageHandlers {
     }
 
     /** Code run once the request is a valid POST with a parsed JSON body. */
-    private interface Action<T> {
-        void run(HttpExchange exchange, T request) throws IOException;
-    }
 
     /**
      * Builds a handler that enforces POST, parses the JSON body (400 if
      * invalid) and then runs the given action.
      */
-    public static  <T> HttpHandler post(Class<T> type, Action<T> action) {
-        return exchange -> {
-            try{
-            if(!HttpUtil.requirePost(exchange)){
-                return;
-            }
-            T req =HttpUtil.readJson(exchange,type);
-            if(req==null){
-                HttpUtil.sendBadRequest(exchange);
-                return;
-            }
-            action.run(exchange,req);
-        }catch (Exception e) {
-                try {
-                    HttpUtil.sendError(exchange, 500, "IOException", String.valueOf(e));
-                } catch (Exception ignored) {
-                    // response already started, nothing more to do
-                }
-            } finally {
-                exchange.close();
-            }
-        };
-    }
+
 
     /**
      * Converts a path to a local file. Sends IllegalArgumentException and

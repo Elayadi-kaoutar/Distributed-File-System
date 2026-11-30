@@ -3,10 +3,9 @@ package naming;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
-import commun.HttpUtil;
+import common.HttpUtil;
 import jsonhelper.FilesReturn;
 import jsonhelper.RegisterRequest;
-import jsonhelper.ServerInfo;
 
 import java.io.IOException;
 import java.net.InetSocketAddress;
@@ -25,9 +24,22 @@ public class NamingServer {
         this.tree = new FileTree();
         registerHandlers();
     }
-   private void registerHandlers(){
-       registryServer.createContext("/register",register());
-   }
+    private void registerHandlers(){
+        ServiceHandlers service = new ServiceHandlers(tree);
+        registryServer.createContext("/register", register());
+        serviceServer.createContext("/is_valid_path", service.isValidPath());
+        serviceServer.createContext("/getstorage", service.getStorage());
+        serviceServer.createContext("/is_directory", service.isDirectory());
+        serviceServer.createContext("/list", service.list());
+        serviceServer.createContext("/create_directory", service.createDirectory());
+        serviceServer.createContext("/create_file", service.createFile());
+        serviceServer.createContext("/delete", service.delete());
+        serviceServer.createContext("/unlock",service.unlock());
+        serviceServer.createContext("/lock",service.lock());
+    }
+
+
+
     private HttpHandler register() {
         return (HttpExchange exchange) -> {
             try {

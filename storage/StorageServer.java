@@ -73,13 +73,14 @@ public class StorageServer {
             System.exit(1);
         }
         StorageServer server = new StorageServer(root, clientPort, commandPort);
-        server.start();
-        System.out.println("Storage server listening on " + clientPort);
         if (!server.register(namingRegistrationPort)) {
             System.err.println("Already registered with the naming server, exiting.");
             server.stop();
             System.exit(1);
         }
+        server.start();
+        System.out.println("Storage server listening on " + clientPort);
+
     }
 }
 

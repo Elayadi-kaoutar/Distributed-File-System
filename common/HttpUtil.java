@@ -1,8 +1,9 @@
-package commun;
+package common;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
 import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpHandler;
 import jsonhelper.ExceptionReturn;
 
 import java.io.IOException;
@@ -47,5 +48,31 @@ public final class HttpUtil {
     public static void sendBadRequest(HttpExchange exchange) throws IOException {
         sendError(exchange, 400, "IllegalArgumentException", "Invalid request data.");
     }
+    public interface Action<T> {
+        void run(HttpExchange exchange, T request) throws IOException;
+    }
 
+    public static  <T> HttpHandler post(Class<T> type, Action<T> action) {
+        return exchange -> {
+            try{
+                if(!HttpUtil.requirePost(exchange)){
+                    return;
+                }
+                T req =HttpUtil.readJson(exchange,type);
+                if(req==null){
+                    HttpUtil.sendBadRequest(exchange);
+                    return;
+                }
+                action.run(exchange,req);
+            }catch (Exception e) {
+                try {
+                    HttpUtil.sendError(exchange, 500, "IOException", String.valueOf(e));
+                } catch (Exception ignored) {
+                    // response already started, nothing more to do
+                }
+            } finally {
+                exchange.close();
+            }
+        };
+    }
 }
