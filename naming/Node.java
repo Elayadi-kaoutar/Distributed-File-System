@@ -2,7 +2,6 @@ package naming;
 
 import storage.StorageServer;
 
-import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -30,22 +29,6 @@ public class Node {
         Node node = new Node(name, false, parent);
         node.storages.add(server);
         return node;
-    }
-    public  Node getChild(String name){
-        return children.get(name) ;
-    }
-    public boolean hasChild(String name){
-        return children.containsKey(name) ;
-    }
-    public void addChild(String name, boolean isDir){
-        if(!directory)throw new IllegalStateException(name+" is not a directory");
-      Node child = new Node(name, isDir, this) ;
-      children.put(name,child) ;
-    }
-    public Map<String,Node>getChildren(){return children;}
-    public List<StorageInfo>getStorages(){return storages;}
-    public void addStorage(StorageInfo storage){
-       if(!storages.contains(storage)) storages.add(storage) ;
     }
     public String getPath(){
         if(parent==null) return "/";

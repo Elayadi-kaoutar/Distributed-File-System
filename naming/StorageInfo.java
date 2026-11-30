@@ -9,6 +9,9 @@ public class StorageInfo {
         this.clientPort = clientPort;
         this.commandPort = commandPort;
     }
+    public String getIp() {return this.ip;}
+    public int getClientPort() {return this.clientPort;}
+    public int getCommandPort() {return this.commandPort;}
     @Override
     public boolean equals(Object o){
         if(o == this) return true;

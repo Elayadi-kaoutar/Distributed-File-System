@@ -31,7 +31,6 @@ include build/Makefile.separator
 .PHONY : all-classes
 all-classes :
 	javac -cp $(JARFILE) $(JAVAFILES)
-	javac -cp $(JARFILE) naming/*.java storage/*.java
 	# end
 
 # Run conformance tests.
