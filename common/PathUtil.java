@@ -4,7 +4,7 @@
  * Helpers shared by the naming and storage servers to validate distributed
  * paths, split them into components and map them to local files.
  */
-package commun;
+package common;
 
 import java.io.File;
 import java.io.IOException;

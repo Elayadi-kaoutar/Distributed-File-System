@@ -7,17 +7,12 @@
  */
 package naming;
 
-import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
-import commun.HttpUtil;
-import commun.PathUtil;
-import jsonhelper.BooleanReturn;
-import jsonhelper.FilesReturn;
-import jsonhelper.PathRequest;
-import jsonhelper.ServerInfo;
+import common.HttpUtil;
+import common.PathUtil;
+import jsonhelper.*;
 
 import java.io.FileNotFoundException;
-import java.io.IOException;
 
 public class ServiceHandlers {
     private final FileTree tree;
@@ -94,10 +89,43 @@ public class ServiceHandlers {
     public HttpHandler delete() {
         return pathHandler(path -> new BooleanReturn(tree.delete(path)));
     }
-  /*  public HttpHandler lock() {
-        return pathHandler(path->path.wait(1000));
+    /**
+     * Builds the handler of /lock (acquire) or /unlock (release). The answer
+     * is an empty 200 on success; exceptions are mapped to the API types:
+     * IllegalArgumentException and FileNotFoundException (404).
+     */
+    private HttpHandler lockHandler(boolean acquire) {
+        return HttpUtil.post(LockRequest.class, (exchange, request) -> {
+            if (request.path == null) {
+                HttpUtil.sendBadRequest(exchange);
+                return;
+            }
+            try {
+                if (acquire) {
+                    tree.lock(request.path, request.exclusive);
+                } else {
+                    tree.unlock(request.path, request.exclusive);
+                }
+                exchange.sendResponseHeaders(200, -1);
+            } catch (IllegalArgumentException e) {
+                HttpUtil.sendError(exchange, 404, "IllegalArgumentException", e.getMessage());
+            } catch (FileNotFoundException e) {
+                HttpUtil.sendError(exchange, 404, "FileNotFoundException", e.getMessage());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                HttpUtil.sendError(exchange, 500, "IllegalStateException",
+                        "interrupted while waiting for the lock.");
+            }
+        });
     }
+
+    /** POST /lock */
+    public HttpHandler lock() {
+        return lockHandler(true);
+    }
+
+    /** POST /unlock */
     public HttpHandler unlock() {
-        return pathHandler(path->path.wait(1000));
-    }*/
+        return lockHandler(false);
+    }
 }

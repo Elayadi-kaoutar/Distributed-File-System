@@ -6,12 +6,13 @@
  * every file and directory operation of the service interface and sends the
  * matching commands to the storage servers.
  *
- * Checkpoint version: every operation is synchronized on the tree. This is
- * to be replaced by the per-object locks of the final version.
+ * Every operation is synchronized on the tree, which protects its structure.
+ * Clients lock the objects they use with lock and unlock, through the
+ * per-object FairLock; these never block while holding the tree monitor.
  */
 package naming;
 
-import commun.PathUtil;
+import common.PathUtil;
 
 import java.io.FileNotFoundException;
 import java.util.ArrayList;
@@ -170,6 +171,100 @@ public class FileTree {
             node.parent.children.remove(node.name);
         }
         return deleted;
+    }
+
+    /**
+     * Locks a file or directory. Every object on the path, from the root down
+     * to the parent, is locked for shared access, then the object itself for
+     * the requested mode, always top-down (see FairLock for the order).
+     * Waiting happens outside the tree monitor. Each object is checked to be
+     * still in the tree once locked, since it may have been deleted while
+     * waiting for its lock.
+     *
+     * @throws IllegalArgumentException if the path is invalid.
+     * @throws FileNotFoundException    if the path does not exist; no lock is
+     *                                  then left held.
+     * @throws InterruptedException     if interrupted while waiting; no lock
+     *                                  is then left held.
+     */
+    public void lock(String path, boolean exclusive)
+            throws FileNotFoundException, InterruptedException {
+        List<String> parts = parse(path);
+        List<Node> held = new ArrayList<>(); // all locked for shared access
+        try {
+            root.lock.lock(parts.isEmpty() && exclusive);
+            if (parts.isEmpty()) {
+                return;
+            }
+            held.add(root);
+            Node parent = root;
+            for (int i = 0; i < parts.size(); i++) {
+                boolean mode = i == parts.size() - 1 && exclusive;
+                Node child;
+                while (true) {
+                    child = childOf(parent, parts.get(i));
+                    if (child == null) {
+                        throw new FileNotFoundException("File/path cannot be found.");
+                    }
+                    child.lock.lock(mode);
+                    if (childOf(parent, parts.get(i)) == child) {
+                        break;
+                    }
+                    child.lock.unlock(mode); // deleted while waiting: look again
+                }
+                if (i < parts.size() - 1) {
+                    held.add(child);
+                }
+                parent = child;
+            }
+        } catch (FileNotFoundException | InterruptedException | RuntimeException e) {
+            for (int i = held.size() - 1; i >= 0; i--) {
+                held.get(i).lock.unlock(false);
+            }
+            throw e;
+        }
+    }
+
+    /**
+     * Unlocks a file or directory previously locked with lock: the object
+     * itself first, then the objects above it, which were locked for shared
+     * access.
+     *
+     * @param exclusive the mode used to lock the object.
+     * @throws IllegalArgumentException if the path is invalid or cannot be
+     *                                  found, or if the object is not locked
+     *                                  in that mode.
+     */
+    public void unlock(String path, boolean exclusive) {
+        List<Node> chain = chainOf(parse(path));
+        if (chain == null) {
+            throw new IllegalArgumentException(path + " cannot be found.");
+        }
+        int last = chain.size() - 1;
+        chain.get(last).lock.unlock(exclusive);
+        for (int i = last - 1; i >= 0; i--) {
+            chain.get(i).lock.unlock(false);
+        }
+    }
+
+    /** Child of a directory, or null if absent; taken under the tree monitor. */
+    private synchronized Node childOf(Node parent, String name) {
+        return parent.directory ? parent.children.get(name) : null;
+    }
+
+    /** The nodes from the root to the path, or null if the path is absent. */
+    private synchronized List<Node> chainOf(List<String> parts) {
+        List<Node> chain = new ArrayList<>();
+        Node node = root;
+        chain.add(node);
+        for (String part : parts) {
+            node = childOf(node, part);
+            if (node == null) {
+                return null;
+            }
+            chain.add(node);
+        }
+        return chain;
     }
 
     /**

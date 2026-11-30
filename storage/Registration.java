@@ -8,8 +8,8 @@
 package storage;
 
 import com.google.gson.Gson;
-import commun.PathUtil;
-import commun.Remote;
+import common.PathUtil;
+import common.Remote;
 import jsonhelper.FilesReturn;
 import jsonhelper.RegisterRequest;
 

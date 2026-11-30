@@ -11,6 +11,7 @@ public class Node {
     public final String name;
     public final Boolean directory;
     public final List<StorageInfo>storages = new ArrayList<>();
+    public final FairLock lock = new FairLock();
     public final Node parent ;
     public final HashMap<String,Node> children = new HashMap<>();
 

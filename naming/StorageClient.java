@@ -3,7 +3,7 @@ package naming;
 
 import com.google.gson.Gson;
 import com.google.gson.JsonSyntaxException;
-import commun.Remote;
+import common.Remote;
 import jsonhelper.BooleanReturn;
 import jsonhelper.CopyRequest;
 import jsonhelper.PathRequest;

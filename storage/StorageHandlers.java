@@ -9,9 +9,9 @@ package storage;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
 import com.google.gson.Gson;
-import commun.HttpUtil;
-import commun.PathUtil;
-import commun.Remote;
+import common.HttpUtil;
+import common.PathUtil;
+import common.Remote;
 import jsonhelper.BooleanReturn;
 import jsonhelper.CopyRequest;
 import jsonhelper.DataReturn;
@@ -28,7 +28,7 @@ import java.io.RandomAccessFile;
 import java.net.http.HttpResponse;
 import java.util.Base64;
 
-import static commun.HttpUtil.post;
+import static common.HttpUtil.post;
 
 public class StorageHandlers {
     private static final int CHUNK = 1 << 20; // copy by blocks of 1 MB
