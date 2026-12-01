@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 public class Node {
@@ -20,7 +21,7 @@ public class Node {
     /** True while a replication of this file is running; guarded by this node's monitor. */
     public boolean replicating = false;
     public final Node parent ;
-    public final HashMap<String,Node> children = new HashMap<>();
+    public final ConcurrentHashMap<String,Node> children = new ConcurrentHashMap<>();
 
     public Node(String name, Boolean directory, Node parent) {
         this.name = name;

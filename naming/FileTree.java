@@ -22,7 +22,7 @@
  */
 package naming;
 
-import commun.PathUtil;
+import common.PathUtil;
 
 import java.io.FileNotFoundException;
 import java.util.ArrayList;

@@ -37,8 +37,14 @@ public class StorageServer {
         commandServer.createContext("/storage_delete", handlers.delete());
         commandServer.createContext("/storage_copy", handlers.copy());
     }
-
-
+    /**
+     * Registers with the naming server. Returns false if already registered.
+     */
+    public boolean register(int namingRegistrationPort) throws IOException {
+        return Registration.register(root, "localhost", clientPort, commandPort,
+                namingRegistrationPort);
+    }
+    
     private void start() {
         clientServer.start();
         commandServer.start();
@@ -49,13 +55,7 @@ public class StorageServer {
         commandServer.stop(0);
     }
 
-    /**
-     * Registers with the naming server. Returns false if already registered.
-     */
-    public boolean register(int namingRegistrationPort) throws IOException {
-        return Registration.register(root, "localhost", clientPort, commandPort,
-                namingRegistrationPort);
-    }
+
 
     public static void main(String[] args) throws Exception {
         if (args.length != 4) {
