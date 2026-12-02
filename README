@@ -1,89 +1,26 @@
-# Storage Server
+# Distributed File System
 
-A lightweight, self-hosted storage server for uploading, retrieving, and managing files over a simple HTTP API.
+Système de fichiers distribué en Java (projet CMU 14-736) : un **serveur de nommage**, des **serveurs de stockage** et une **interface web**, le tout communiquant en REST/JSON.
 
-![License](https://img.shields.io/badge/license-MIT-blue.svg)
-![Status](https://img.shields.io/badge/status-active-brightgreen.svg)
+## Architecture
+- `naming/` : arbre des fichiers, verrous équitables (partagé/exclusif), réplication, API de service (`:8080`) et d'enregistrement (`:8090`).
+- `storage/` : stockage sur disque, lecture/écriture/taille (client) et création/suppression/copie (commande).
+- `ui/` : interface web (`UiServer` + `web/index.html`) qui parcourt, crée, téléverse, lit et supprime des fichiers.
+- `common/`, `jsonhelper/` : utilitaires HTTP/chemins et classes JSON. `API/` : spécification des endpoints.
 
-## Features
-
-- Upload, download, and delete files via REST API
-- Configurable storage backend (local disk or S3-compatible)
-- Token-based authentication
-- Docker support for easy deployment
-
-## Getting Started
-
-### Prerequisites
-
-- Node.js 18+ (or your runtime of choice)
-- Docker (optional)
-
-### Installation
-
+## Compiler
 ```bash
-git clone https://github.com/<username>/<repository>.git
-cd <repository>
-npm install
+make        # ou : javac -cp gson-2.8.6.jar */*.java */*/*.java
 ```
 
-### Configuration
-
-Copy the example environment file and adjust the values:
-
+## Lancer (un terminal par commande, depuis la racine)
 ```bash
-cp .env.example .env
+java -cp ".:gson-2.8.6.jar" naming.NamingServer 8080 8090
+java -cp ".:gson-2.8.6.jar" storage.StorageServer 7000 7001 8090 /tmp/dfs-0
+java -cp ".:gson-2.8.6.jar" storage.StorageServer 7002 7003 8090 /tmp/dfs-1   # optionnel (réplication)
+java -cp ".:gson-2.8.6.jar" ui.UiServer 9000 8080
 ```
+Sous Windows, remplacer `:` par `;`. Puis ouvrir http://localhost:9000.
 
-| Variable        | Description                      | Default       |
-| --------------- | -------------------------------- | ------------- |
-| `PORT`          | Port the server listens on       | `3000`        |
-| `STORAGE_PATH`  | Directory where files are stored | `./data`      |
-| `AUTH_TOKEN`    | Secret token for API access      | _(required)_  |
-
-### Run
-
-```bash
-npm start
-```
-
-Or with Docker:
-
-```bash
-docker build -t storage-server .
-docker run -p 3000:3000 --env-file .env storage-server
-```
-
-## Usage
-
-```bash
-# Upload a file
-curl -X POST http://localhost:3000/files \
-  -H "Authorization: Bearer $AUTH_TOKEN" \
-  -F "file=@example.txt"
-
-# Download a file
-curl -O http://localhost:3000/files/example.txt \
-  -H "Authorization: Bearer $AUTH_TOKEN"
-
-# Delete a file
-curl -X DELETE http://localhost:3000/files/example.txt \
-  -H "Authorization: Bearer $AUTH_TOKEN"
-```
-
-## API Overview
-
-| Method   | Endpoint        | Description         |
-| -------- | --------------- | ------------------- |
-| `POST`   | `/files`        | Upload a file       |
-| `GET`    | `/files/:name`  | Download a file     |
-| `GET`    | `/files`        | List stored files   |
-| `DELETE` | `/files/:name`  | Delete a file       |
-
-## Contributing
-
-Contributions are welcome. Please open an issue to discuss major changes, then submit a pull request from a feature branch.
-
-## License
-
-Distributed under the MIT License. See [LICENSE](LICENSE) for details.
+## Tests
+`make checkpoint` puis `make test` (13/13 réussis).
