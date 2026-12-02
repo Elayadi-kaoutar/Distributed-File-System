@@ -2,3 +2,7 @@
 javadoc/
 javadoc-all/
 project3.zip
+.idea/
+out/
+*.iml
+sources.txt
