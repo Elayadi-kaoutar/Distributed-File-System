@@ -1,18 +1,17 @@
-
 /**
-        * FairLock.java
+ * FairLock.java
  *
-         * Lock of one file or directory of the tree: shared (reading) or exclusive
+ * Lock of one file or directory of the tree: shared (reading) or exclusive
  * (writing) access, granted in first-come, first-served order.
-        *
-        * LOCK SEMANTICS
+ *
+ * LOCK SEMANTICS
  *  - Any number of clients may hold the lock for shared access together.
  *  - A client holding it for exclusive access is alone: nobody else holds it,
  *    in either mode.
  *
-         * FAIRNESS
+ * FAIRNESS
  *  Every request enters a FIFO queue and leaves it only when it is granted.
-        *  A shared request is granted when no exclusive access is held and no
+ *  A shared request is granted when no exclusive access is held and no
  *  exclusive request is queued before it. So readers arriving behind a waiting
  *  writer wait for that writer, even if the lock is currently shared, and a
  *  steady flow of readers cannot starve a writer. Consecutive shared requests
@@ -20,25 +19,25 @@
  *  exclusive request is granted when it is first in the queue and the lock is
  *  free. Fairness comes from the order of the queue, not from the order in
  *  which threads wake up, so notifyAll() is enough.
-        *
-        * LOCKING SCHEME AND ORDER OF PATHS (see FileTree.lock)
+ *
+ * LOCKING SCHEME AND ORDER OF PATHS (see FileTree.lock)
  *  To lock a path in any mode, a client first locks every object on the way,
-        *  from the root down to the parent, for shared access, then the object
+ *  from the root down to the parent, for shared access, then the object
  *  itself in the requested mode. Locks are always taken top-down.
  *
-         *  Paths are ordered like a depth-first traversal of the tree: components are
+ *  Paths are ordered like a depth-first traversal of the tree: components are
  *  compared one by one, in alphabetical order, and a path that is a prefix of
  *  another one (an ancestor) comes first. For example "/" < "/a" < "/a/b" <
  *  "/a/c" < "/b". A client needing several objects at once must lock them
  *  from the least path to the greatest.
  *
-         *  Locking one path top-down takes its locks in increasing path order, and a
+ *  Locking one path top-down takes its locks in increasing path order, and a
  *  client taking several paths in increasing order always asks for locks in
  *  this same global order. Two clients can therefore never each hold a lock
  *  the other one waits for, so there is no deadlock. The order is the reason
  *  why an ancestor is always locked before its descendants: the reverse order
  *  (for instance, plain alphabetical order of whole strings, where "/a-b"
-        *  would come between "/a" and "/a/b") would break this property.
+ *  would come between "/a" and "/a/b") would break this property.
  *  A client holding a directory exclusively holds its whole subtree
  *  effectively, and must not lock its descendants again.
  */
@@ -99,7 +98,11 @@ public class FairLock {
          }
          readers--;
       }
-     notifyAll();
+      notifyAll();
+   }
+   /** Tells whether the lock is currently held for exclusive access. */
+   public synchronized boolean isExclusivelyHeld() {
+      return writer;
    }
    /** Tells whether the queued request can take the lock now. */
    private boolean canGrant(Ticket ticket){
@@ -107,7 +110,7 @@ public class FairLock {
          return false;
       }
       if(ticket.exclusive){
-           return queue.getFirst() == ticket && readers == 0;
+         return queue.getFirst() == ticket && readers == 0;
       }
       for (Ticket waiting : queue) {
          if (waiting == ticket) {
