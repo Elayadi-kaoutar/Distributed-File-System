@@ -1,0 +1,82 @@
+@import '@fontsource-variable/inter';
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ───────────────────────── Design tokens ─────────────────────────
+   RGB channels (space separated) so Tailwind can apply alpha modifiers.
+   Light: slate neutrals on #F8FAFC, one indigo accent.
+   Dark : navy-slate ramp, same accent shifted for contrast. */
+:root {
+  --canvas: 248 250 252;       /* #F8FAFC */
+  --surface: 255 255 255;
+  --subtle: 241 245 249;       /* slate-100: fills, hover */
+  --line: 226 232 240;         /* slate-200 */
+  --line-strong: 203 213 225;  /* slate-300 */
+  --ink: 15 23 42;             /* #0F172A navy */
+  --ink-2: 51 65 85;
+  --ink-3: 100 116 139;
+  --accent: 79 70 229;         /* indigo-600 */
+  --accent-hover: 67 56 202;
+  --accent-soft: 238 242 255;
+  --accent-ink: 67 56 202;
+  --ok: 22 163 74;   --ok-soft: 240 253 244;
+  --bad: 220 38 38;  --bad-soft: 254 242 242;
+  --warn: 180 83 9;  --warn-soft: 255 251 235;
+  --shadow: 15 23 42;
+  color-scheme: light;
+}
+.dark {
+  --canvas: 9 14 28;
+  --surface: 15 23 42;
+  --subtle: 26 36 58;
+  --line: 33 45 68;
+  --line-strong: 51 65 95;
+  --ink: 241 245 249;
+  --ink-2: 203 213 225;
+  --ink-3: 148 163 184;
+  --accent: 99 102 241;
+  --accent-hover: 129 140 248;
+  --accent-soft: 30 35 80;
+  --accent-ink: 165 180 252;
+  --ok: 74 222 128;  --ok-soft: 16 46 36;
+  --bad: 248 113 113; --bad-soft: 62 24 32;
+  --warn: 251 191 36; --warn-soft: 56 40 14;
+  --shadow: 0 0 0;
+  color-scheme: dark;
+}
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body {
+    @apply bg-canvas text-ink font-sans antialiased;
+    font-feature-settings: 'cv11', 'ss03';
+    text-rendering: optimizeLegibility;
+  }
+  ::selection { background: rgb(var(--accent) / 0.22); }
+  * { scrollbar-width: thin; scrollbar-color: rgb(var(--line-strong)) transparent; }
+  *::-webkit-scrollbar { width: 10px; height: 10px; }
+  *::-webkit-scrollbar-thumb { background: rgb(var(--line-strong)); border-radius: 999px; border: 3px solid transparent; background-clip: content-box; }
+  button { @apply cursor-pointer disabled:cursor-not-allowed; }
+}
+
+@layer components {
+  .focus-ring {
+    @apply outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus-visible:ring-offset-2 focus-visible:ring-offset-surface;
+  }
+  .field {
+    @apply h-10 w-full rounded-lg border border-line-strong bg-surface px-3 text-sm text-ink shadow-card
+           placeholder:text-ink-3 transition-colors hover:border-ink-3/60
+           focus:border-accent focus:outline-none focus:ring-4 focus:ring-accent/15;
+  }
+  .skeleton { @apply relative overflow-hidden bg-subtle; }
+  .skeleton::after {
+    content: ''; position: absolute; inset: 0; transform: translateX(-100%);
+    background: linear-gradient(90deg, transparent, rgb(var(--surface) / .65), transparent);
+    animation: shimmer 1.4s infinite;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; scroll-behavior: auto !important; }
+}
