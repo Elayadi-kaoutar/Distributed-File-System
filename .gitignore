@@ -1,8 +1,37 @@
+# ---- Java ----
+build/
 *.class
-javadoc/
-javadoc-all/
-project3.zip
+*.jar
+!gson-2.8.6.jar
+
+# ---- Node / Frontend ----
+node_modules/
+frontend/dist/
+frontend/build/
+frontend/.vite/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ---- Env & secrets ----
+.env
+.env.*
+!.env.example
+
+# ---- Runtime data ----
+storage-data/
+tmp/
+*.log
+
+# ---- IDEs / OS ----
 .idea/
-out/
 *.iml
-sources.txt
+.vscode/
+.classpath
+.project
+.settings/
+out/
+.DS_Store
+Thumbs.db
