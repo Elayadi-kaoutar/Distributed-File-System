@@ -1,0 +1,26 @@
+# Distributed File System (DFS)
+
+## Overview
+
+This project implements a Distributed File System (DFS) using Java. It provides a centralized naming service and multiple storage servers to manage files and directories across distributed storage locations.
+
+The system separates file management from file storage, allowing clients to locate files through the Naming Server and perform file operations through the appropriate Storage Server.
+
+## Architecture
+
+The system consists of three main components:
+
+- **Naming Server:** Manages the file system namespace, handles client requests, maintains information about available Storage Servers, and coordinates file access.
+- **Storage Server:** Stores files and directories and handles file operations requested by clients.
+- **Client:** Communicates with the Naming Server to locate resources and with Storage Servers to access stored files.
+
+## Technologies
+
+- Java
+- HTTP Server (`com.sun.net.httpserver`)
+- Gson for JSON serialization and deserialization
+- Makefile for compilation and project management
+
+## Build and Test
+
+The project uses a Makefile to automate compilation, testing, documentation generation, and cleanup.
