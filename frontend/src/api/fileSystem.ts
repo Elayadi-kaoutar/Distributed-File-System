@@ -63,6 +63,26 @@ const metaCache = new Map<string, { meta: FileMeta; at: number }>();
 const META_TTL = 30_000;
 const invalidateMeta = () => metaCache.clear();
 
+/** Drops everything cached per path. Paths are relative to the signed-in user, so it must run when the user changes. */
+export function resetFileSystemCache() {
+  metaCache.clear();
+  inflight.clear();
+}
+
+/**
+ * Storage tokens last about a minute. A long transfer renews its own: when the storage
+ * server answers "unauthorized", ask the naming server for a fresh endpoint and retry once.
+ */
+async function renewing<T>(path: string, endpoint: { current: StorageEndpoint }, signal: AbortSignal | undefined, call: (e: StorageEndpoint) => Promise<T>): Promise<T> {
+  try {
+    return await call(endpoint.current);
+  } catch (e) {
+    if (!(e instanceof DfsError && e.kind === 'unauthorized')) throw e;
+    endpoint.current = await naming.getStorage(path, { signal });
+    return call(endpoint.current);
+  }
+}
+
 /**
  * Size and hosting server of a file. This intentionally skips the shared file lock:
  * the naming server counts every shared lock as a "read" for its replication policy,
@@ -192,12 +212,13 @@ export async function uploadFile(file: File, dir: string, name: string, options:
   try {
     if (file.size > 0) {
       await withLock(path, true, async () => {
-        const endpoint = await naming.getStorage(path, { signal });
-        recordNode(endpoint, path);
+        const endpoint = { current: await naming.getStorage(path, { signal }) };
+        recordNode(endpoint.current, path);
         for (let offset = 0; offset < file.size; offset += CHUNK) {
           if (signal?.aborted) throw abortError();
           const slice = file.slice(offset, Math.min(offset + CHUNK, file.size));
-          const ok = await storage.write(endpoint, path, offset, await toBase64(slice), { signal });
+          const data = await toBase64(slice);
+          const ok = await renewing(path, endpoint, signal, (e) => storage.write(e, path, offset, data, { signal }));
           if (!ok) throw new DfsError('io', 'The storage server rejected a chunk.');
           onProgress?.(Math.min(offset + CHUNK, file.size), file.size);
         }
@@ -240,17 +261,17 @@ export function readFile(
 ): Promise<FileContent> {
   const { signal, onProgress } = options;
   return withLock(path, false, async () => {
-    const endpoint: StorageEndpoint = await naming.getStorage(path, { signal });
-    recordNode(endpoint, path);
-    const size = await storage.size(endpoint, path, { signal });
+    const endpoint = { current: await naming.getStorage(path, { signal }) };
+    recordNode(endpoint.current, path);
+    const size = await renewing(path, endpoint, signal, (e) => storage.size(e, path, { signal }));
     onProgress?.(0, size);
     const parts: Blob[] = [];
     for (let offset = 0; offset < size; offset += CHUNK) {
       const length = Math.min(CHUNK, size - offset);
-      parts.push(await fromBase64(await storage.read(endpoint, path, offset, length, { signal })));
+      parts.push(await fromBase64(await renewing(path, endpoint, signal, (e) => storage.read(e, path, offset, length, { signal }))));
       onProgress?.(offset + length, size);
     }
-    return { blob: new Blob(parts), size, server: endpointKey(endpoint) };
+    return { blob: new Blob(parts), size, server: endpointKey(endpoint.current) };
   });
 }
 

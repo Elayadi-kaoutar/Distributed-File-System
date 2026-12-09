@@ -1,9 +1,13 @@
 import { useEffect, useState } from 'react';
 import { AppShell } from '@/components/layout/AppShell';
+import { Button } from '@/components/ui/Button';
+import { LogoMark } from '@/components/ui/Logo';
+import { AuthProvider, useAuth } from '@/context/AuthContext';
 import { ClusterProvider } from '@/context/ClusterContext';
 import { ToastProvider } from '@/context/ToastContext';
 import { UploadProvider, useUpload } from '@/context/UploadContext';
 import { navigate, useRoute } from '@/hooks/useRoute';
+import { AuthPage } from '@/pages/AuthPage';
 import { FilesPage } from '@/pages/FilesPage';
 import { SearchPage } from '@/pages/SearchPage';
 import { ServersPage } from '@/pages/ServersPage';
@@ -39,14 +43,38 @@ function Routes() {
   );
 }
 
+function Splash({ message, onRetry }: { message?: string; onRetry?: () => void }) {
+  return (
+    <div className="flex min-h-full flex-col items-center justify-center gap-4 px-4 text-center">
+      <LogoMark className="h-10 w-10" />
+      {message ? <p className="max-w-sm text-sm text-ink-2">{message}</p> : <p className="text-sm text-ink-3">Loading…</p>}
+      {onRetry && <Button variant="primary" onClick={onRetry}>Try again</Button>}
+    </div>
+  );
+}
+
+/** Decides what to show: the app, the sign-in page, or a waiting / error screen. */
+function Gate() {
+  const { state, retry } = useAuth();
+  if (state.status === 'loading') return <Splash />;
+  if (state.status === 'error') return <Splash message={state.message} onRetry={retry} />;
+  if (state.status === 'anon') return <AuthPage notice={state.notice} />;
+  // Keyed by user: signing in as someone else starts from a clean slate (contexts, caches, uploads).
+  return (
+    <ClusterProvider key={state.status === 'authed' ? state.session.username : 'open'}>
+      <UploadProvider>
+        <Routes />
+      </UploadProvider>
+    </ClusterProvider>
+  );
+}
+
 export default function App() {
   return (
     <ToastProvider>
-      <ClusterProvider>
-        <UploadProvider>
-          <Routes />
-        </UploadProvider>
-      </ClusterProvider>
+      <AuthProvider>
+        <Gate />
+      </AuthProvider>
     </ToastProvider>
   );
 }

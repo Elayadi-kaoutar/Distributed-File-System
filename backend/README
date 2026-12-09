@@ -18,9 +18,17 @@ make        # ou : javac -cp gson-2.8.6.jar */*.java */*/*.java
 java -cp ".:gson-2.8.6.jar" naming.NamingServer 8080 8090
 java -cp ".:gson-2.8.6.jar" storage.StorageServer 7000 7001 8090 /tmp/dfs-0
 java -cp ".:gson-2.8.6.jar" storage.StorageServer 7002 7003 8090 /tmp/dfs-1   # optionnel (réplication)
-java -cp ".:gson-2.8.6.jar" ui.UiServer 9000 8080
 ```
 Sous Windows, remplacer `:` par `;`. Puis ouvrir http://localhost:9000.
+
+### Authentification (toujours active)
+Le serveur de nommage et les serveurs de stockage exigent `DFS_SECRET` (16 caractères minimum, identique partout) et le frontend affiche toujours la page de connexion. Le flag `--no-auth` n'existe que pour les tests de conformité du cours (`make test`), qui n'envoient pas de jetons :
+```bash
+export DFS_SECRET="un-secret-d-au-moins-16-caracteres"     # Windows (PowerShell) : $env:DFS_SECRET="..."
+java -cp ".:gson-2.8.6.jar:lib/*" naming.NamingServer 8080 8090
+java -cp ".:gson-2.8.6.jar:lib/*" storage.StorageServer 7000 7001 8090 /tmp/dfs-0     # même DFS_SECRET
+cd ../frontend && npm install && npm run dev                                    # http://localhost:9000
+```
 
 ## Tests
 `make checkpoint` puis `make test` (13/13 réussis).

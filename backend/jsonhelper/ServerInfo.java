@@ -3,6 +3,8 @@ package jsonhelper;
 public class ServerInfo {
     public String server_ip;
     public int server_port;
+    /** Short-lived storage access token; only present when authentication is on. */
+    public String storage_token;
 
     public ServerInfo(String server_ip, int server_port) {
         this.server_ip = server_ip;

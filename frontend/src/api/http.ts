@@ -11,6 +11,9 @@ export type DfsErrorKind =
   | 'no-storage'       // IllegalStateException (no storage servers registered)
   | 'exists'           // create returned success:false
   | 'range'            // IndexOutOfBoundsException
+  | 'unauthorized'     // AuthenticationException / 401: no session, expired token
+  | 'forbidden'        // SecurityException / 403: not yours
+  | 'throttled'        // TooManyRequests / 429: too many failed sign-ins
   | 'io'               // IOException / 5xx
   | 'timeout'
   | 'unknown';
@@ -34,9 +37,14 @@ const KIND_BY_TYPE: Record<string, DfsErrorKind> = {
   IllegalArgumentException: 'invalid',
   IllegalStateException: 'no-storage',
   IndexOutOfBoundsException: 'range',
+  AuthenticationException: 'unauthorized',
+  SecurityException: 'forbidden',
+  TooManyRequests: 'throttled',
   IOException: 'io',
   UpstreamUnreachable: 'unreachable',
 };
+
+const STATUS_KIND: Record<number, DfsErrorKind> = { 400: 'invalid', 401: 'unauthorized', 403: 'forbidden', 429: 'throttled' };
 
 const MESSAGES: Record<DfsErrorKind, string> = {
   unreachable: 'Can’t reach the server. Check that it is running.',
@@ -45,6 +53,9 @@ const MESSAGES: Record<DfsErrorKind, string> = {
   'no-storage': 'No storage servers are connected to the naming server.',
   exists: 'An item with that name already exists.',
   range: 'The requested range is outside the file.',
+  unauthorized: 'Your session has expired. Please sign in again.',
+  forbidden: 'You don’t have access to that.',
+  throttled: 'Too many attempts. Please wait a moment and try again.',
   io: 'The storage server could not complete the operation.',
   timeout: 'The server took too long to respond.',
   unknown: 'Something went wrong.',
@@ -62,7 +73,17 @@ export interface RequestOptions {
   signal?: AbortSignal;
   /** Abort the request after this many ms (reported as a `timeout` error). */
   timeoutMs?: number;
+  /** Sent as "Authorization: Bearer …" (storage tokens; user tokens live in a cookie the proxy reads). */
+  bearer?: string;
 }
+
+/**
+ * Called when the naming server rejects the session (401), so the app can go back to
+ * the sign-in page from anywhere. Storage 401s do not count: those only mean a
+ * storage token ran out, which the caller renews.
+ */
+let onSessionExpired: (() => void) | null = null;
+export function setSessionExpiredHandler(handler: (() => void) | null) { onSessionExpired = handler; }
 
 export async function post<T = unknown>(url: string, body: unknown, options: RequestOptions = {}): Promise<T> {
   const timeout = options.timeoutMs != null ? AbortSignal.timeout(options.timeoutMs) : undefined;
@@ -72,7 +93,7 @@ export async function post<T = unknown>(url: string, body: unknown, options: Req
   try {
     response = await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(options.bearer ? { Authorization: `Bearer ${options.bearer}` } : {}) },
       body: JSON.stringify(body),
       signal,
     });
@@ -83,7 +104,11 @@ export async function post<T = unknown>(url: string, body: unknown, options: Req
   }
 
   const text = await response.text();
-  if (!response.ok) throw toError(response, text);
+  if (!response.ok) {
+    const error = toError(response, text);
+    if (error.kind === 'unauthorized' && url.startsWith('/dfs/naming/')) onSessionExpired?.();
+    throw error;
+  }
   return (text ? JSON.parse(text) : undefined) as T; // lock/unlock answer with an empty 200
 }
 
@@ -94,7 +119,7 @@ function toError(response: Response, text: string): DfsError {
   let body: ExceptionBody = {};
   try { body = JSON.parse(text) as ExceptionBody; } catch { /* non-JSON error page */ }
   const kind: DfsErrorKind =
-    KIND_BY_TYPE[body.exception_type ?? ''] ?? (response.status === 400 ? 'invalid' : response.status >= 500 ? 'io' : 'unknown');
+    KIND_BY_TYPE[body.exception_type ?? ''] ?? STATUS_KIND[response.status] ?? (response.status >= 500 ? 'io' : 'unknown');
   return new DfsError(kind, MESSAGES[kind], response.status, body.exception_info);
 }
 

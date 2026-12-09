@@ -1,7 +1,8 @@
-import { Check, Menu as MenuIcon, Monitor, Moon, Sun } from 'lucide-react';
+import { Check, LogOut, Menu as MenuIcon, Monitor, Moon, Sun } from 'lucide-react';
+import { useAuth } from '@/context/AuthContext';
 import { useCluster } from '@/context/ClusterContext';
 import { IconButton } from '@/components/ui/Button';
-import { Menu, MenuItem } from '@/components/ui/Menu';
+import { Menu, MenuItem, MenuLabel, MenuSeparator } from '@/components/ui/Menu';
 import { StatusDot, type Status } from '@/components/ui/StatusDot';
 import { useTheme, type ThemePreference } from '@/hooks/useTheme';
 import { cn } from '@/lib/cn';
@@ -31,6 +32,27 @@ function ThemeMenu() {
           <span className="flex items-center justify-between">{label}{preference === value && <Check className="h-4 w-4 text-accent-ink" />}</span>
         </MenuItem>
       ))}
+    </Menu>
+  );
+}
+
+/** Who is signed in, and the way out. Absent when the naming server runs without authentication. */
+function AccountMenu() {
+  const { state, logout } = useAuth();
+  if (state.status !== 'authed') return null;
+  const { username } = state.session;
+  return (
+    <Menu
+      width={208}
+      trigger={
+        <IconButton label={`Account: ${username}`}>
+          <span aria-hidden className="flex h-7 w-7 items-center justify-center rounded-full bg-accent text-[13px] font-semibold uppercase text-white">{username[0]}</span>
+        </IconButton>
+      }
+    >
+      <MenuLabel>Signed in as <span className="font-semibold text-ink">{username}</span></MenuLabel>
+      <MenuSeparator />
+      <MenuItem icon={<LogOut className="h-4 w-4" />} onSelect={() => void logout()}>Sign out</MenuItem>
     </Menu>
   );
 }
@@ -66,6 +88,7 @@ export function Topbar({ query, onQueryChange, onSearch, scopeHint, onOpenNav }:
       <div className="ml-auto flex items-center gap-2">
         <ConnectionPill />
         <ThemeMenu />
+        <AccountMenu />
       </div>
     </header>
   );

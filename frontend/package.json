@@ -8,6 +8,7 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
+    "check:token-storage": "node scripts/check-token-storage.mjs",
     "start": "node server/index.mjs",
     "preview": "node server/index.mjs"
   },

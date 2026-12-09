@@ -28,11 +28,20 @@ public final class Remote {
      */
     public static HttpResponse<String> post(String ip, int port, String endpoint, Object body)
             throws IOException {
-        HttpRequest request = HttpRequest.newBuilder()
+        return post(ip, port, endpoint, body, null);
+    }
+
+    /** Same, with an "Authorization: Bearer" header when bearer is not null. */
+    public static HttpResponse<String> post(String ip, int port, String endpoint, Object body,
+                                            String bearer) throws IOException {
+        HttpRequest.Builder builder = HttpRequest.newBuilder()
                 .uri(URI.create("http://" + ip + ":" + port + endpoint))
                 .header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body)))
-                .build();
+                .POST(HttpRequest.BodyPublishers.ofString(GSON.toJson(body)));
+        if (bearer != null) {
+            builder.header("Authorization", "Bearer " + bearer);
+        }
+        HttpRequest request = builder.build();
         try {
             return CLIENT.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (InterruptedException e) {

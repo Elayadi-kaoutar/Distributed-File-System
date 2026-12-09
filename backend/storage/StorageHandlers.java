@@ -8,6 +8,7 @@ package storage;
 
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpHandler;
+import auth.StorageTokens;
 import com.google.gson.Gson;
 import common.HttpUtil;
 import common.PathUtil;
@@ -35,9 +36,35 @@ public class StorageHandlers {
     private static final Gson GSON = new Gson();
 
     private final File root;
+    private final StorageTokens tokens; // null: no token check (authentication off)
 
     public StorageHandlers(File root) {
+        this(root, null);
+    }
+
+    public StorageHandlers(File root, StorageTokens tokens) {
         this.root = root;
+        this.tokens = tokens;
+    }
+
+    /**
+     * Client interface only: when tokens are enabled, the request must carry a
+     * storage token issued for exactly this path. Sends 401 and returns false
+     * otherwise.
+     */
+    private boolean authorized(HttpExchange exchange, String path) throws IOException {
+        if (tokens == null) {
+            return true;
+        }
+        String header = exchange.getRequestHeaders().getFirst("Authorization");
+        if (header != null && header.length() > 7 && header.regionMatches(true, 0, "Bearer ", 0, 7)
+                && tokens.verify(header.substring(7).trim(), path)) {
+            return true;
+        }
+        exchange.getResponseHeaders().set("WWW-Authenticate", "Bearer");
+        HttpUtil.sendError(exchange, 401, "AuthenticationException",
+                "Missing, invalid or expired storage token.");
+        return false;
     }
 
     /** Code run once the request is a valid POST with a parsed JSON body. */
@@ -70,6 +97,9 @@ public class StorageHandlers {
     /** POST /storage_size */
     public HttpHandler size() {
         return post(PathRequest.class, (exchange, req) -> {
+            if (!authorized(exchange, req.path)) {
+                return;
+            }
             File file = resolve(exchange, req.path);
             if (file == null) {
                 return;
@@ -85,6 +115,9 @@ public class StorageHandlers {
     /** POST /storage_read */
     public HttpHandler read() {
         return post(ReadRequest.class, (exchange, req) -> {
+            if (!authorized(exchange, req.path)) {
+                return;
+            }
             File file = resolve(exchange, req.path);
             if (file == null) {
                 return;
@@ -114,6 +147,9 @@ public class StorageHandlers {
     /** POST /storage_write */
     public HttpHandler write() {
         return post(WriteRequest.class, (exchange, req) -> {
+            if (!authorized(exchange, req.path)) {
+                return;
+            }
             File file = resolve(exchange, req.path);
             if (file == null) {
                 return;
@@ -204,8 +240,11 @@ public class StorageHandlers {
      *         remote server (e.g. "FileNotFoundException").
      */
     private String copyFrom(CopyRequest req, File target) throws IOException {
+        // Replication: this server reads from a peer, whose client port wants a
+        // token. Both share the secret, so this server issues one itself.
+        String bearer = tokens == null ? null : tokens.issue(req.path);
         HttpResponse<String> size = Remote.post(req.server_ip, req.server_port,
-                "/storage_size", new PathRequest(req.path));
+                "/storage_size", new PathRequest(req.path), bearer);
         if (size.statusCode() != 200) {
             return remoteError(size);
         }
@@ -219,7 +258,7 @@ public class StorageHandlers {
             for (long offset = 0; offset < total; offset += CHUNK) {
                 int length = (int) Math.min(CHUNK, total - offset);
                 HttpResponse<String> part = Remote.post(req.server_ip, req.server_port,
-                        "/storage_read", new ReadRequest(req.path, offset, length));
+                        "/storage_read", new ReadRequest(req.path, offset, length), bearer);
                 if (part.statusCode() != 200) {
                     target.delete();
                     return remoteError(part);

@@ -16,9 +16,51 @@ import java.io.FileNotFoundException;
 
 public class ServiceHandlers {
     private final FileTree tree;
+    /** Null when authentication is disabled (no --auth): everything is open. */
+    private final AuthService auth;
 
     public ServiceHandlers(FileTree tree) {
+        this(tree, null);
+    }
+
+    public ServiceHandlers(FileTree tree, AuthService auth) {
         this.tree = tree;
+        this.auth = auth;
+    }
+
+    /** Which paths a user may act on. */
+    private enum Scope {
+        /** Any authenticated user; the path is not checked (pure functions). */
+        ANY,
+        /** The user's own subtree, "/users/<name>", including its root. */
+        OWN,
+        /** The user's own subtree, but not its root directory itself. */
+        OWN_BELOW_ROOT
+    }
+
+    /** Wraps a handler so that it requires a valid token when auth is on. */
+    private HttpHandler secured(HttpHandler handler) {
+        return auth == null ? handler : auth.secured(handler);
+    }
+
+    /**
+     * Sends 403 and returns false if the authenticated user may not act on
+     * the path. Always true when authentication is disabled.
+     */
+    private boolean allowed(com.sun.net.httpserver.HttpExchange exchange, String path, Scope scope)
+            throws java.io.IOException {
+        if (auth == null || scope == Scope.ANY) {
+            return true;
+        }
+        String user = AuthService.userOf(exchange);
+        if (user != null && AuthService.mayAccess(user, path, scope == Scope.OWN)) {
+            return true;
+        }
+        System.err.println("403 user=" + user + " path=" + path);
+        HttpUtil.sendError(exchange, 403, "SecurityException",
+                "Access denied: you can only use " + (user == null ? "your own directory"
+                        : AuthService.rootOf(user)) + ".");
+        return false;
     }
 
     /** An operation on a path that answers with the object to send back. */
@@ -35,9 +77,16 @@ public class ServiceHandlers {
      * FileNotFoundException (404), IllegalStateException (409).
      */
     private HttpHandler pathHandler(PathOperation operation) {
-        return HttpUtil.post(PathRequest.class, (exchange, request) -> {
+        return pathHandler(Scope.OWN, operation);
+    }
+
+    private HttpHandler pathHandler(Scope scope, PathOperation operation) {
+        return secured(HttpUtil.post(PathRequest.class, (exchange, request) -> {
             if (request.path == null) {
                 HttpUtil.sendBadRequest(exchange);
+                return;
+            }
+            if (!allowed(exchange, request.path, scope)) {
                 return;
             }
             try {
@@ -49,12 +98,12 @@ public class ServiceHandlers {
             } catch (IllegalStateException e) {
                 HttpUtil.sendError(exchange, 409, "IllegalStateException", e.getMessage());
             }
-        });
+        }));
     }
 
     /** POST /is_valid_path */
     public HttpHandler isValidPath() {
-        return pathHandler(path -> new BooleanReturn(PathUtil.isValid(path)));
+        return pathHandler(Scope.ANY, path -> new BooleanReturn(PathUtil.isValid(path)));
     }
 
     /** POST /is_directory */
@@ -71,7 +120,11 @@ public class ServiceHandlers {
     public HttpHandler getStorage() {
         return pathHandler(path -> {
             StorageInfo storage = tree.getStorage(path);
-            return new ServerInfo(storage.getIp(), storage.getClientPort());
+            ServerInfo info = new ServerInfo(storage.getIp(), storage.getClientPort());
+            if (auth != null) {
+                info.storage_token = auth.storageToken(path);
+            }
+            return info;
         });
     }
 
@@ -87,7 +140,7 @@ public class ServiceHandlers {
 
     /** POST /delete */
     public HttpHandler delete() {
-        return pathHandler(path -> new BooleanReturn(tree.delete(path)));
+        return pathHandler(Scope.OWN_BELOW_ROOT, path -> new BooleanReturn(tree.delete(path)));
     }
     /**
      * Builds the handler of /lock (acquire) or /unlock (release). The answer
@@ -95,9 +148,12 @@ public class ServiceHandlers {
      * IllegalArgumentException and FileNotFoundException (404).
      */
     private HttpHandler lockHandler(boolean acquire) {
-        return HttpUtil.post(LockRequest.class, (exchange, request) -> {
+        return secured(HttpUtil.post(LockRequest.class, (exchange, request) -> {
             if (request.path == null) {
                 HttpUtil.sendBadRequest(exchange);
+                return;
+            }
+            if (!allowed(exchange, request.path, Scope.OWN)) {
                 return;
             }
             try {
@@ -116,7 +172,7 @@ public class ServiceHandlers {
                 HttpUtil.sendError(exchange, 500, "IllegalStateException",
                         "interrupted while waiting for the lock.");
             }
-        });
+        }));
     }
 
     /** POST /lock */

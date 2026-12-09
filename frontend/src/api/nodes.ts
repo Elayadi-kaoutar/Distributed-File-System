@@ -26,6 +26,13 @@ export function recordNode(endpoint: StorageEndpoint, samplePath: string) {
   listeners.forEach((l) => l());
 }
 
+/** Forgets every node (another user signed in: their cluster view starts empty). */
+export function clearNodes() {
+  nodes.clear();
+  snapshot = [];
+  listeners.forEach((l) => l());
+}
+
 export function useKnownNodes(): KnownNode[] {
   return useSyncExternalStore(
     (cb) => { listeners.add(cb); return () => listeners.delete(cb); },

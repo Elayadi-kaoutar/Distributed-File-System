@@ -1,5 +1,8 @@
 package storage;
 
+import auth.Keyring;
+import auth.Secrets;
+import auth.StorageTokens;
 import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 
@@ -17,10 +20,16 @@ public class StorageServer {
     private final StorageHandlers handlers;
 
     public StorageServer(File root, int clientPort, int commandPort) throws IOException {
+        this(root, clientPort, commandPort, null);
+    }
+
+    /** @param tokens checks storage tokens on the client port; null disables the check. */
+    public StorageServer(File root, int clientPort, int commandPort, StorageTokens tokens)
+            throws IOException {
         this.root = root;
         this.clientPort = clientPort;
         this.commandPort = commandPort;
-        this.handlers = new StorageHandlers(root);
+        this.handlers = new StorageHandlers(root, tokens);
         this.clientServer = HttpServer.create(new InetSocketAddress(clientPort), 0);
         this.commandServer = HttpServer.create(new InetSocketAddress(commandPort), 0);
         this.clientServer.setExecutor(Executors.newCachedThreadPool());
@@ -58,10 +67,20 @@ public class StorageServer {
     }
 
     public static void main(String[] args) throws Exception {
-        if (args.length != 4) {
-            System.err.println("Usage: StorageServer <client-port> <command-port> <naming-registration-port> <root-dir>");
+        boolean authOn = true; // --no-auth: course conformance tests only, they send no tokens
+        java.util.List<String> positional = new java.util.ArrayList<>();
+        for (String arg : args) {
+            if (arg.equals("--no-auth")) {
+                authOn = false;
+            } else {
+                positional.add(arg);
+            }
+        }
+        if (positional.size() != 4) {
+            System.err.println("Usage: StorageServer <client-port> <command-port> <naming-registration-port> <root-dir> [--no-auth]");
             System.exit(1);
         }
+        args = positional.toArray(new String[0]);
 
         int clientPort = Integer.parseInt(args[0]);
         int commandPort = Integer.parseInt(args[1]);
@@ -72,14 +91,28 @@ public class StorageServer {
             System.err.println("Error: root directory couldn't be created");
             System.exit(1);
         }
-        StorageServer server = new StorageServer(root, clientPort, commandPort);
+        StorageTokens tokens = null;
+        try {
+            Keyring keys = authOn ? Secrets.keyringFromEnv(StorageTokens.KEY_LABEL) : null;
+            tokens = keys == null ? null : new StorageTokens(keys);
+            if (authOn && tokens == null) {
+                System.err.println("DFS_SECRET is not set. Set the same DFS_SECRET (16+ characters) as the naming server."
+                        + " Refusing to start.");
+                System.exit(1);
+            }
+        } catch (IllegalStateException e) {
+            System.err.println(e.getMessage() + " Refusing to start.");
+            System.exit(1);
+        }
+        StorageServer server = new StorageServer(root, clientPort, commandPort, tokens);
         if (!server.register(namingRegistrationPort)) {
             System.err.println("Already registered with the naming server, exiting.");
             server.stop();
             System.exit(1);
         }
         server.start();
-        System.out.println("Storage server listening on " + clientPort);
+        System.out.println("Storage server listening on " + clientPort
+                + (tokens != null ? " (storage tokens required)" : " (no token check)"));
 
     }
 }
