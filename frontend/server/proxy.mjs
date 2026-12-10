@@ -36,7 +36,7 @@ import http from 'node:http';
 
 const NAMING_OPS = new Set([
   'is_valid_path', 'getstorage', 'is_directory', 'list',
-  'create_directory', 'create_file', 'delete', 'lock', 'unlock',
+  'create_directory', 'create_file', 'delete', 'lock', 'unlock', 'storages', 'rename',
 ]);
 const AUTH_OPS = new Set(['login', 'register', 'logout', 'session']);
 const COOKIE = 'dfs_session';
@@ -255,6 +255,12 @@ export function createDfsProxy(options = {}) {
       if (op === 'getstorage') {
         return forwardAndInspect(req, res, namingHost, namingPort, op, (json) => {
           if (json?.server_ip && Number.isInteger(json?.server_port)) advertised.add(`${json.server_ip}:${json.server_port}`);
+        }, auth);
+      }
+      if (op === 'storages') {
+        // advertise them, otherwise the proxy refuses to contact an empty server
+        return forwardAndInspect(req, res, namingHost, namingPort, op, (json) => {
+          for (const s of json?.storages ?? []) advertised.add(`${s.server_ip}:${s.server_port}`);
         }, auth);
       }
       return forward(req, res, namingHost, namingPort, op, auth);
