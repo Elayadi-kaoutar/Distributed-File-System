@@ -1,74 +1,50 @@
-# DFS Drive — interface web
+# DFS Drive: web interface
 
-Client web (React + TypeScript + Tailwind + Lucide) pour le système de fichiers distribué
-CMU 14-736.
+Web client (React + TypeScript + Tailwind + Lucide) for the distributed file system.
 
-## Lancer
+## Run
 
 ```bash
-# 1. backend (inchangé)
-export DFS_SECRET="un-secret-d-au-moins-16-caracteres"   # identique pour tous les serveurs
-java -cp "out:gson-2.8.6.jar:lib/*" naming.NamingServer 8080 8090
-java -cp "out:gson-2.8.6.jar:lib/*" storage.StorageServer 7000 7001 8090 /tmp/dfs-0
-java -cp "out:gson-2.8.6.jar:lib/*" storage.StorageServer 7002 7003 8090 /tmp/dfs-1
-
-# 2. interface
-cd frontend
 npm install
-npm run dev                    # http://localhost:9000 (développement)
-npm run build && npm start     # production, même port 9000
+npm run dev          # development (Vite)
+npm run build        # type-check + production build
+npm start            # serves the build + proxy on http://localhost:9000
 ```
 
-Variables : `PORT` (9000), `DFS_NAMING_HOST` (localhost), `DFS_NAMING_PORT` (8080),
-`DFS_STORAGE_HOSTS` (hôtes de stockage distants autorisés, séparés par des virgules).
+| Script | Purpose |
+|---|---|
+| `npm run typecheck` | TypeScript check |
+| `npm run check:token-storage` | fails if code in `src/` stores token-like data in the browser |
 
-## Pourquoi un proxy ?
+Proxy settings (environment): `PORT`, `DFS_NAMING_HOST`, `DFS_NAMING_PORT`, `DFS_STORAGE_HOSTS`, `DFS_ALLOWED_ORIGINS`, `DFS_COOKIE_SECURE`.
 
-Les serveurs Java n'envoient pas d'en-têtes CORS et répondent 405 à `OPTIONS` : un navigateur ne peut
-pas les appeler directement. `server/proxy.mjs` relaie les requêtes telles quelles
-(`/dfs/naming/<op>`, `/dfs/storage/<host>/<port>/<op>`), sans changer les formats JSON de `/API`.
-Ce n'est pas un proxy ouvert : opérations whitelistées, cibles de stockage limitées à
-loopback / hôte du naming server / hôtes configurés / adresses renvoyées par `/getstorage`.
+## Why a proxy?
+
+The Java servers send no CORS headers and answer `405` to `OPTIONS`, so a browser cannot call them directly. `server/proxy.mjs` relays requests (`/dfs/naming/<op>`, `/dfs/storage/<host>/<port>/<op>`) without changing the JSON formats documented in `backend/API`. It is not an open proxy: operations are whitelisted and storage targets are restricted to loopback, the naming host, configured hosts and addresses returned by `/getstorage`.
 
 ## Architecture
 
 ```
-server/        proxy.mjs (relais), index.mjs (statique + proxy)
-src/api/       http, naming, storage, locking (lock→op→unlock), fileSystem (service), nodes
-src/context/   Toast, Cluster (santé + scan), Upload (file d'attente, conflits)
-src/hooks/     useDirectory, useRoute (hash), useTheme, useEntryActions…
+server/        proxy.mjs (relay), index.mjs (static files + proxy)
+src/api/       http, auth, naming, storage, locking, fileSystem, nodes
+src/context/   Auth, Toast, Cluster, Upload
+src/hooks/     useDirectory, useRoute, useTheme, useEntryActions...
 src/components/{ui,layout,files,dialogs,upload,servers}
-src/pages/     FilesPage, SearchPage, ServersPage
+src/pages/     AuthPage, FilesPage, SearchPage, ServersPage
 ```
-
-## Points d'attention (comportement réel du backend)
-
-- `/list` renvoie des **noms** (pas des chemins) : l'UI normalise les deux formes.
-- Les verrous sont **consultatifs** : toute lecture/écriture/suppression prend `lock`, puis `unlock` en `finally`.
-- Aucun appel `lock/unlock` n'est annulable (évite les verrous orphelins).
-- Taille et serveur d'un fichier sont lus **sans** verrou partagé pour ne pas fausser le compteur de
-  réplication du naming server ; les lectures réelles (aperçu, téléchargement) verrouillent.
-- Pas de troncature côté stockage : « Remplacer » = suppression puis recréation ; un upload échoué supprime le fichier partiel.
-- Aucun endpoint ne liste les serveurs de stockage : la page *Storage servers* les découvre via `/getstorage`
-  (un serveur sans fichier n'apparaît pas) et mesure l'état/latence avec de vraies requêtes.
 
 ## Authentication
 
-Authentication is always on (see `backend/API/API_Auth.md`): the UI shows a sign-in / create-account page.
-Both Java servers need the same `DFS_SECRET` in their environment. Only a naming server started with the
-tests-only `--no-auth` flag makes the proxy report `authRequired: false` through `/dfs/auth/session`.
+- The token never reaches JavaScript: the proxy stores it in an `HttpOnly; SameSite=Strict` cookie (`dfs_session`) and adds `Authorization: Bearer ...` itself.
+- Storage calls use the short-lived per-path `storage_token`, renewed automatically on long transfers.
+- Cross-site requests are refused (`Origin` / `Sec-Fetch-Site`). Behind a reverse proxy, list the public origin in `DFS_ALLOWED_ORIGINS`.
+- The UI shows `/` as "All files"; `lib/scope.ts` adds the `/users/<name>` prefix just before a request leaves the app.
+- A 401 from the naming server, or token expiry, sends the user back to the sign-in page.
 
-Check that no token-like data is stored in the browser: `npm run check:token-storage`.
+## Backend behaviour to know
 
-* **The token never reaches JavaScript.** `POST /dfs/auth/login|register` makes the proxy store the user
-  token in an `HttpOnly; SameSite=Strict` cookie (`dfs_session`, `Secure` over HTTPS or when
-  `DFS_COOKIE_SECURE=1`). For `/dfs/naming/*` the proxy turns that cookie into `Authorization: Bearer …`;
-  Authorization headers sent by the browser are dropped.
-* **Storage calls** carry the short-lived, per-path `storage_token` from `/getstorage`. Long transfers renew it
-  automatically (`renewing()` in `api/fileSystem.ts`).
-* **Cross-site requests are refused** by the proxy (`Origin` / `Sec-Fetch-Site`). Behind a reverse proxy that
-  changes the host, list the public origin in `DFS_ALLOWED_ORIGINS` (comma separated).
-* **Paths.** The UI always shows `/` as "All files". `lib/scope.ts` adds the `/users/<name>` prefix just before a request
-  leaves `api/naming.ts` / `api/storage.ts`.
-* **Sessions.** `context/AuthContext.tsx` owns the state (`loading | error | open | anon | authed`). A naming-server 401, or
-  the token's own expiry time, returns the user to the sign-in page; changing user resets the per-path caches.
+- `/list` returns names, not paths: the UI normalises both forms.
+- Locks are advisory: every read / write / delete does `lock`, then the work, then `unlock` in `finally`.
+- Size and server lookups avoid the shared lock so they do not distort the replication counter.
+- No truncate on storage: "Replace" means delete then recreate; a failed upload removes the partial file.
+- No endpoint lists storage servers: the Servers page discovers them through `/getstorage` (a server with no files will not appear).

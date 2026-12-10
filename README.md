@@ -1,26 +1,25 @@
 # Distributed File System
 
-A distributed file system in Java: clients browse and manage files stored
-across multiple storage servers, coordinated by a naming server. Includes a
-modern web UI to browse files, upload/download, and monitor the cluster.
+A distributed file system written in Java, with a modern web UI. Clients browse and manage files that are spread across several **storage servers**, coordinated by a central **naming server**. Access is protected by user accounts (Argon2id passwords + JWT tokens).
+
+Based on the CMU 14-736 project specification.
 
 ## Features
 
-### Backend
-- Naming server: directory tree, file→storage mapping, locking
-- Multiple storage servers registering dynamically
-- Shared/exclusive locks on paths
+**Backend (Java)**
+- Naming server: directory tree, file-to-storage mapping, fair shared/exclusive locks on paths
+- Storage servers that register dynamically with the naming server
 - Replication of frequently read files, invalidation on write
+- Authentication: register / login / logout, HS256 JWT user tokens, short-lived (60 s) per-path storage tokens, login throttling, secret rotation
 - JSON over HTTP (Gson)
 
-### Web UI
-- File browser with grid and list views, breadcrumbs, sorting
-- Upload in chunks with a progress panel, drag-and-drop, conflict handling
-- Download, delete, create folder/file, file preview
-- Search across the file system
-- Cluster page: topology diagram and live health of servers (polled every 10 s)
-- Toast notifications, light/dark theme
-- Safe operations: every action goes through `withLock()` (lock → work → unlock in `finally`)
+**Web UI (React + TypeScript + Tailwind)**
+- File browser (grid and list views, breadcrumbs, sorting), search
+- Chunked uploads with progress panel, drag and drop, conflict handling
+- Download, preview, delete, move, create file / folder
+- Cluster page: topology diagram and live health of the servers
+- Light / dark theme, toast notifications
+- Session token kept in an `HttpOnly` cookie, never exposed to JavaScript
 
 ## Architecture
 
@@ -28,65 +27,91 @@ modern web UI to browse files, upload/download, and monitor the cluster.
 Browser (React UI)
      │
      ▼
-Node proxy :9000  ──►  Naming server
-(serves UI +      ──►  Storage server 1..N
- fixes CORS)
+Node proxy :9000 ──►  Naming server   (service :8080, registration :8090)
+(serves the UI    ──►  Storage server 1..N (client :7000, command :7001, ...)
+ + handles CORS
+ and auth cookie)
 ```
 
-The proxy exists so the browser can talk to the Java servers without CORS
-issues. No changes to the Java code are needed.
+The Java servers do not send CORS headers, so the browser talks to a small Node proxy that serves the UI, relays the API calls and turns the session cookie into a `Bearer` token.
 
 ## Project structure
 
 ```
 .
-├── API/  common/  jsonhelper/  naming/  storage/  test/   # Java backend
-├── Makefile
-├── gson-2.8.6.jar
-└── frontend/
-    ├── server/    # Node proxy + static server
-    └── src/
-        ├── api/         # naming, storage, locking, fileSystem, http
-        ├── context/     # Toast, Cluster, Upload state
-        ├── hooks/  lib/
-        ├── components/  # ui, layout, files, dialogs, upload, servers
-        └── pages/       # FilesPage, SearchPage, ServersPage
+├── backend/          Java servers (naming, storage, auth, common, jsonhelper, test, API docs)
+├── frontend/         React UI + Node proxy
+├── build/            helper used by the backend Makefile
+├── docker-compose.yml
+├── run-all.sh / run-all.bat
+└── README.md
 ```
 
 ## Requirements
 
-- Java 8+ and `make`
+- Java 17+ and Maven (to download the libraries)
 - Node.js 18+
+- Docker (optional)
 
-## Run
+## Quick start
 
-### 1. Backend
+`DFS_SECRET` is **required** (16+ characters) and must be identical on every server.
+
 ```bash
-make
-java -cp build:gson-2.8.6.jar naming.NamingServer
-java -cp build:gson-2.8.6.jar storage.StorageServer <storage-dir>
+export DFS_SECRET="a-secret-of-at-least-16-chars"   # PowerShell: $env:DFS_SECRET="..."
+./run-all.sh                                         # Windows: run-all.bat
 ```
 
-### 2. Frontend
+Then open http://localhost:9000 and create an account.
+
+### With Docker
+
 ```bash
-cd frontend
-npm install
-npm run build
-node server/index.mjs        # http://localhost:9000
+echo "DFS_SECRET=a-secret-of-at-least-16-chars" > .env
+docker compose up --build
 ```
 
-For development:
+This starts one naming server, two storage servers and the web UI on http://localhost:9000.
+
+### Manual start
+
 ```bash
-npm run dev
+# 1. Build the backend
+cd backend && ./build.sh
+
+# 2. Naming server (service port 8080, registration port 8090)
+java -cp "out:lib/*" naming.NamingServer 8080 8090
+
+# 3. One or more storage servers (client port, command port, naming registration port, data dir)
+java -cp "out:lib/*" storage.StorageServer 7000 7001 8090 /tmp/dfs-0
+java -cp "out:lib/*" storage.StorageServer 7002 7003 8090 /tmp/dfs-1
+
+# 4. Web UI
+cd ../frontend && npm install && npm run build && npm start
 ```
+
+On Windows, use `;` instead of `:` in the classpath.
 
 ## Tests
+
 ```bash
-make test
+cd backend && make test                                  # conformance tests (run with --no-auth)
+cd frontend && npm run typecheck && npm run check:token-storage
 ```
 
 ## Documentation
-See `14736_project3_dfs.pdf` for the original specification.
+
+- [Authentication](backend/API/API_Auth.md)
+- [Naming service API](backend/API/API_Naming_Service.md) · [Registration](backend/API/API_Naming_Registration.md)
+- [Storage client API](backend/API/API_Storage_Storage.md) · [Storage command API](backend/API/API_Storage_Command.md)
+- [Frontend notes](frontend/README.md)
+
+## Security notes
+
+- Never use `--no-auth` outside the test suite.
+- The storage command ports (`/storage_create`, `/storage_delete`, `/storage_copy`) are not authenticated: keep them off untrusted networks.
+- `users.json` and `.env` are git-ignored: do not commit them.
 
 ## Author
+
 Kaoutar Elayadi
