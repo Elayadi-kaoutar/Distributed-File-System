@@ -40,7 +40,8 @@ public final class Registration {
 
         RegisterRequest request =
                 new RegisterRequest(ip, clientPort, commandPort, files.toArray(new String[0]));
-        HttpResponse<String> response = Remote.post(ip, namingPort, "/register", request);
+        HttpResponse<String> response = Remote.post(System.getenv().getOrDefault("DFS_NAMING_HOST", "localhost"),
+                namingPort, "/register", request);
 
         if (response.statusCode() == 409) {
             return false;

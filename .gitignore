@@ -1,8 +1,16 @@
 # ---- Java ----
-build/
 *.class
 *.jar
-!gson-2.8.6.jar
+backend/out/
+backend/lib/
+backend/target/
+backend/.javafiles.txt
+sources.txt
+
+# ---- Runtime data ----
+users.json
+**/users.json
+storage-data/
 
 # ---- Node / Frontend ----
 node_modules/
@@ -17,13 +25,8 @@ pnpm-debug.log*
 
 # ---- Env & secrets ----
 .env
-.env.*
+.env.example
 !.env.example
-
-# ---- Runtime data ----
-storage-data/
-tmp/
-*.log
 
 # ---- IDEs / OS ----
 .idea/

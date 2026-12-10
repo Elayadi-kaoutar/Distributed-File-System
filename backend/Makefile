@@ -6,7 +6,7 @@
 
 DFSPACKAGES = common
 ARCHIVE = project3.zip
-JARFILE = gson-2.8.6.jar
+JARFILE = "lib/*"
 JAVAFILES = */*.java */*/*.java
 
 # Javadoc-related variables.
