@@ -1,0 +1,48 @@
+x-backend: &backend
+  build: ./backend
+  image: dfs-backend
+  restart: on-failure
+
+x-secret: &secret
+  DFS_SECRET: ${DFS_SECRET:?Definir DFS_SECRET dans .env}
+
+services:
+  naming:
+    <<: *backend
+    command: java -cp "out:lib/*" naming.NamingServer 8080 8090 --users-file=/data/users.json
+    environment: *secret
+    volumes: [users:/data]
+
+  storage1:
+    <<: *backend
+    command: java -cp "out:lib/*" storage.StorageServer 7000 7001 8090 /data
+    environment:
+      <<: *secret
+      DFS_NAMING_HOST: naming
+      DFS_STORAGE_HOST: storage1
+    volumes: [files1:/data]
+    depends_on: [naming]
+
+  storage2:
+    <<: *backend
+    command: java -cp "out:lib/*" storage.StorageServer 7000 7001 8090 /data
+    environment:
+      <<: *secret
+      DFS_NAMING_HOST: naming
+      DFS_STORAGE_HOST: storage2
+    volumes: [files2:/data]
+    depends_on: [naming]
+
+  frontend:
+    build: ./frontend
+    ports: ["9000:9000"]
+    environment:
+      DFS_NAMING_HOST: naming
+      DFS_NAMING_PORT: 8080
+      DFS_STORAGE_HOSTS: storage1,storage2
+    depends_on: [naming]
+
+volumes:
+  users:
+  files1:
+  files2:

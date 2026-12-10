@@ -278,6 +278,29 @@ public class StorageHandlers {
         }
     }
 
+    /** POST /storage_move */
+    public HttpHandler move() {
+        return post(jsonhelper.MoveRequest.class, (exchange, req) -> {
+            File from = resolve(exchange, req.path);
+            if (from == null) {
+                return;
+            }
+            File to = resolve(exchange, req.new_path);
+            if (to == null) {
+                return;
+            }
+            boolean success = false;
+            if (!from.equals(root) && from.exists() && !to.exists()) {
+                File parent = to.getParentFile();
+                if ((parent.isDirectory() || parent.mkdirs()) && from.renameTo(to)) {
+                    success = true;
+                    pruneEmptyParents(from.getParentFile());
+                }
+            }
+            HttpUtil.sendJson(exchange, 200, new BooleanReturn(success));
+        });
+    }
+
     /** POST /storage_delete */
     public HttpHandler delete() {
         return post(PathRequest.class, (exchange, req) -> {
