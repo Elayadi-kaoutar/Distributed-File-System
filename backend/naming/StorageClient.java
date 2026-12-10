@@ -20,6 +20,9 @@ public class StorageClient {
     public static boolean delete(StorageInfo storage, String path) {
         return sendCommand(storage ,"/storage_delete",new PathRequest(path));
     }
+    public static boolean move(StorageInfo storage, String from, String to) {
+        return sendCommand(storage, "/storage_move", new jsonhelper.MoveRequest(from, to));
+    }
     public static boolean copy(StorageInfo target, StorageInfo source, String path) {
         CopyRequest request =
                 new CopyRequest(path, source.getIp(), source.getClientPort());

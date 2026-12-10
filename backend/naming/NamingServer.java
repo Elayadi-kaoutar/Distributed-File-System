@@ -49,6 +49,8 @@ public class NamingServer {
         serviceServer.createContext("/create_directory", service.createDirectory());
         serviceServer.createContext("/create_file", service.createFile());
         serviceServer.createContext("/delete", service.delete());
+        serviceServer.createContext("/storages", service.storages());
+        serviceServer.createContext("/rename", service.rename());
         serviceServer.createContext("/unlock",service.unlock());
         serviceServer.createContext("/lock",service.lock());
     }

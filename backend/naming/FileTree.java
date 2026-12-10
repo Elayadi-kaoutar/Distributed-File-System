@@ -205,6 +205,63 @@ public class FileTree {
         return deleted;
     }
 
+    /** The registered storage servers. */
+    public List<StorageInfo> getServers() {
+        return new ArrayList<>(servers);
+    }
+
+    /**
+     * Renames or moves a file or directory. The root is locked exclusively,
+     * so no client holds a lock meanwhile (the caller must hold none).
+     *
+     * @return false if the move is not possible or a storage server failed.
+     */
+    public boolean move(String from, String to)
+            throws FileNotFoundException, InterruptedException {
+        List<String> src = parse(from);
+        List<String> dst = parse(to);
+        if (src.isEmpty() || dst.isEmpty()
+                || (dst.size() >= src.size() && dst.subList(0, src.size()).equals(src))) {
+            return false; // root, same path, or a directory into itself
+        }
+        root.lock.lock(true);
+        try {
+            Node node = findExisting(src);
+            Node parent = findParentDirectory(dst);
+            String name = lastOf(dst);
+            if (parent.children.containsKey(name)) {
+                return false;
+            }
+            Set<StorageInfo> hosts = new LinkedHashSet<>();
+            collectStorages(node, hosts);
+            List<StorageInfo> done = new ArrayList<>();
+            for (StorageInfo host : hosts) {
+                if (!StorageClient.move(host, canonical(src), canonical(dst))) {
+                    for (StorageInfo moved : done) {
+                        StorageClient.move(moved, canonical(dst), canonical(src));
+                    }
+                    return false;
+                }
+                done.add(host);
+            }
+            parent.children.put(name, copyNode(node, name, parent));
+            node.parent.children.remove(node.name, node);
+            return true;
+        } finally {
+            root.lock.unlock(true);
+        }
+    }
+
+    /** Rebuilds a subtree under a new name and parent. */
+    private static Node copyNode(Node node, String name, Node parent) {
+        Node copy = new Node(name, node.directory, parent);
+        copy.storages.addAll(node.storages);
+        for (Node child : node.children.values()) {
+            copy.children.put(child.name, copyNode(child, child.name, copy));
+        }
+        return copy;
+    }
+
     /**
      * Locks a file or directory, then applies the replication policy: a
      * shared lock on a file counts as a read (see countRead), an exclusive

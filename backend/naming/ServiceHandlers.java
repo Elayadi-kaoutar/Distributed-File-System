@@ -142,6 +142,41 @@ public class ServiceHandlers {
     public HttpHandler delete() {
         return pathHandler(Scope.OWN_BELOW_ROOT, path -> new BooleanReturn(tree.delete(path)));
     }
+    /** POST /storages */
+    public HttpHandler storages() {
+        return secured(HttpUtil.post(PathRequest.class, (exchange, request) -> {
+            ServerInfo[] out = tree.getServers().stream()
+                    .map(s -> new ServerInfo(s.getIp(), s.getClientPort()))
+                    .toArray(ServerInfo[]::new);
+            HttpUtil.sendJson(exchange, 200, new StorageListReturn(out));
+        }));
+    }
+
+    /** POST /rename (renames or moves) */
+    public HttpHandler rename() {
+        return secured(HttpUtil.post(MoveRequest.class, (exchange, request) -> {
+            if (request.path == null || request.new_path == null) {
+                HttpUtil.sendBadRequest(exchange);
+                return;
+            }
+            if (!allowed(exchange, request.path, Scope.OWN_BELOW_ROOT)
+                    || !allowed(exchange, request.new_path, Scope.OWN_BELOW_ROOT)) {
+                return;
+            }
+            try {
+                HttpUtil.sendJson(exchange, 200,
+                        new BooleanReturn(tree.move(request.path, request.new_path)));
+            } catch (IllegalArgumentException e) {
+                HttpUtil.sendError(exchange, 404, "IllegalArgumentException", e.getMessage());
+            } catch (FileNotFoundException e) {
+                HttpUtil.sendError(exchange, 404, "FileNotFoundException", e.getMessage());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                HttpUtil.sendError(exchange, 500, "IllegalStateException", "interrupted.");
+            }
+        }));
+    }
+
     /**
      * Builds the handler of /lock (acquire) or /unlock (release). The answer
      * is an empty 200 on success; exceptions are mapped to the API types:

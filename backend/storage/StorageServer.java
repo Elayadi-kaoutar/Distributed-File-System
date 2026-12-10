@@ -3,7 +3,6 @@ package storage;
 import auth.Keyring;
 import auth.Secrets;
 import auth.StorageTokens;
-import com.sun.net.httpserver.HttpHandler;
 import com.sun.net.httpserver.HttpServer;
 
 import java.io.File;
@@ -45,6 +44,7 @@ public class StorageServer {
         commandServer.createContext("/storage_create", handlers.create());
         commandServer.createContext("/storage_delete", handlers.delete());
         commandServer.createContext("/storage_copy", handlers.copy());
+        commandServer.createContext("/storage_move", handlers.move());
     }
 
 
@@ -62,7 +62,8 @@ public class StorageServer {
      * Registers with the naming server. Returns false if already registered.
      */
     public boolean register(int namingRegistrationPort) throws IOException {
-        return Registration.register(root, "localhost", clientPort, commandPort,
+        return Registration.register(root, System.getenv().getOrDefault("DFS_STORAGE_HOST", "localhost"),
+                clientPort, commandPort,
                 namingRegistrationPort);
     }
 
