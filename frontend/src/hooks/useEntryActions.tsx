@@ -1,11 +1,12 @@
 import { useCallback, useState } from 'react';
-import { readFile, remove, saveBlob, type FsEntry } from '@/api/fileSystem';
+import { copyEntry, moveEntry, readFile, remove, saveBlob, type FsEntry } from '@/api/fileSystem';
 import { describeError } from '@/api/http';
 import { ConfirmDialog } from '@/components/dialogs/ConfirmDialog';
 import { PreviewDialog } from '@/components/dialogs/PreviewDialog';
 import type { EntryActions } from '@/components/files/EntryMenu';
 import { useToast } from '@/context/ToastContext';
 import { formatBytes, plural } from '@/lib/format';
+import { join, parentOf, validateName } from '@/lib/path';
 import { navigate } from './useRoute';
 
 /** Open / preview / download / delete behaviour shared by the Files and Search pages. */
@@ -32,7 +33,31 @@ export function useEntryActions(onDeleted?: (paths: string[]) => void) {
     }
   }, [toast]);
 
-  const actions: EntryActions = { onOpen, onDownload, onDelete: setToDelete };
+  const onTransfer = useCallback(async (e: FsEntry, mode: 'rename' | 'move' | 'copy') => {
+    const input = window.prompt(
+      mode === 'rename' ? 'New name' : 'Destination folder (e.g. /docs, or / for the root)',
+      mode === 'rename' ? e.name : parentOf(e.path),
+    )?.trim();
+    if (!input) return;
+    try {
+      if (mode === 'rename') {
+        const problem = validateName(input);
+        if (problem) throw new Error(problem);
+        if (input === e.name) return;
+        await moveEntry(e.path, join(parentOf(e.path), input));
+      } else {
+        const dir = '/' + input.split('/').filter(Boolean).join('/');
+        if (mode === 'move') await moveEntry(e.path, join(dir, e.name));
+        else await copyEntry(e, dir);
+      }
+      toast.success(`Done: “${e.name}”`);
+      if (mode !== 'copy') onDeleted?.([e.path]);
+    } catch (err) {
+      toast.show({ type: 'error', title: `Couldn’t ${mode} ${e.name}`, description: describeError(err) });
+    }
+  }, [toast, onDeleted]);
+
+  const actions: EntryActions = { onOpen, onDownload, onTransfer, onDelete: setToDelete };
 
   const confirmDelete = async () => {
     const targets = toDelete ?? [];

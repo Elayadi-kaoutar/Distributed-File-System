@@ -166,6 +166,27 @@ export async function remove(path: string): Promise<void> {
   if (!deleted) throw new DfsError('io', `Couldn’t delete “${basename(path)}”. A storage server may be offline.`);
 }
 
+/** Renames or moves; the server does its own locking. */
+export async function moveEntry(from: string, to: string): Promise<void> {
+  const moved = await naming.rename(from, to);
+  invalidateMeta();
+  bumpRevision();
+  if (!moved) throw new DfsError('io', `Couldn’t move “${basename(from)}”. The destination may already exist.`);
+}
+
+/** Copies a file, or a folder recursively, into `dir`. */
+export async function copyEntry(entry: FsEntry, dir: string): Promise<void> {
+  if (entry.isDirectory) {
+    if (dir === entry.path || dir.startsWith(`${entry.path}/`)) throw new DfsError('io', 'A folder can’t be copied into itself.');
+    const children = await listDirectory(entry.path);
+    await createFolder(dir, entry.name);
+    for (const child of children) await copyEntry(child, join(dir, entry.name));
+  } else {
+    const { blob } = await readFile(entry.path);
+    await uploadFile(new File([blob], entry.name), dir, entry.name, { conflict: 'keep-both' });
+  }
+}
+
 /** `mkdir -p`: creates every missing directory along `path`. */
 export async function ensureDirectory(path: string): Promise<void> {
   let current = ROOT;
@@ -386,6 +407,11 @@ export async function scanCluster(signal?: AbortSignal, onProgress?: (done: numb
     }
   }, signal);
 
+  // servers that hold no file are listed too
+  for (const endpoint of await naming.storages({ signal })) {
+    const key = endpointKey(endpoint);
+    if (!byNode.has(key)) byNode.set(key, { key, endpoint, samplePath: ROOT, files: 0, bytes: 0, online: false });
+  }
   const nodes = [...byNode.values()];
   await Promise.all(nodes.map(async (n) => Object.assign(n, await probeStorage(n.endpoint, n.samplePath))));
   nodes.sort((a, b) => a.key.localeCompare(b.key, undefined, { numeric: true }));

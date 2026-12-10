@@ -37,6 +37,13 @@ export const naming = {
   delete: async (path: string, o?: RequestOptions) =>
     (await post<{ success: boolean }>(url('delete'), { path: toBackend(path) }, o)).success,
 
+  storages: async (o?: RequestOptions): Promise<StorageEndpoint[]> =>
+    (await post<{ storages: { server_ip: string; server_port: number }[] }>(url('storages'), {}, o))
+      .storages.map((s) => ({ ip: s.server_ip, port: s.server_port })),
+
+  rename: async (path: string, newPath: string, o?: RequestOptions) =>
+    (await post<{ success: boolean }>(url('rename'), { path: toBackend(path), new_path: toBackend(newPath) }, o)).success,
+
   lock: (path: string, exclusive: boolean, o?: RequestOptions) => post<void>(url('lock'), { path: toBackend(path), exclusive }, o),
   unlock: (path: string, exclusive: boolean, o?: RequestOptions) => post<void>(url('unlock'), { path: toBackend(path), exclusive }, o),
 };
